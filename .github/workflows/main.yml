@@ -3,9 +3,13 @@ name: Build TS-SE-Tool-Derivative
 on:
   push:
     branches: [ master ]
+    tags: [ 'v*' ]
   pull_request:
     branches: [ master ]
-  workflow_dispatch:   # 允许手动触发
+  workflow_dispatch:
+
+permissions:
+  contents: write   # 创建 Release 需要
 
 jobs:
   build:
@@ -15,25 +19,47 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
 
-      # 还原 NuGet 包（两个项目共用 packages/ 目录）
+      # 将 MSBuild 加入 PATH
+      - name: Add MSBuild to PATH
+        uses: microsoft/setup-msbuild@v3
+
+      # 还原 NuGet 包
       - name: Restore NuGet packages
         run: nuget restore "TS SE Tools.sln"
 
-      # 使用 MSBuild 编译整个解决方案
+      # 编译解决方案
       - name: Build solution
         run: msbuild "TS SE Tools.sln" /p:Configuration=Release /p:Platform="Any CPU" /m
 
-      # 上传两个项目的输出目录，方便下载产物
-      - name: Upload Truck build artifacts
+      # 显式打包 Truck
+      - name: Package Truck
+        shell: pwsh
+        run: Compress-Archive -Path "TS SE Tool/bin/Release/*" -DestinationPath "TS-SE-Tool-Truck.zip" -Force
+
+      # 显式打包 Bus/Car
+      - name: Package Bus/Car
+        shell: pwsh
+        run: Compress-Archive -Path "TS SE Tool bus car/bin/Release/*" -DestinationPath "TS-SE-Tool-BusCar.zip" -Force
+
+      # 上传 zip 作为 artifact
+      - name: Upload Truck artifact
         uses: actions/upload-artifact@v6
         with:
           name: TS-SE-Tool-Truck
-          path: "TS SE Tool/bin/Release/"
+          path: TS-SE-Tool-Truck.zip
           if-no-files-found: error
 
-      - name: Upload Bus/Car build artifacts
+      - name: Upload Bus/Car artifact
         uses: actions/upload-artifact@v6
         with:
           name: TS-SE-Tool-BusCar
-          path: "TS SE Tool bus car/bin/Release/"
+          path: TS-SE-Tool-BusCar.zip
           if-no-files-found: error
+
+      # 推送 v* tag 时，创建 Release 并挂上两个 zip
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release create "${{ github.ref_name }}" TS-SE-Tool-Truck.zip TS-SE-Tool-BusCar.zip --title "${{ github.ref_name }}" --generate-notes
