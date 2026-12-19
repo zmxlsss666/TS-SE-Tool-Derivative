@@ -1,0 +1,39 @@
+name: Build TS-SE-Tool-Derivative
+
+on:
+  push:
+    branches: [ master ]
+  pull_request:
+    branches: [ master ]
+  workflow_dispatch:   # 允许手动触发
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # 还原 NuGet 包（两个项目共用 packages/ 目录）
+      - name: Restore NuGet packages
+        run: nuget restore "TS SE Tools.sln"
+
+      # 使用 MSBuild 编译整个解决方案（Debug 或 Release 均可，这里用 Release）
+      - name: Build solution
+        run: msbuild "TS SE Tools.sln" /p:Configuration=Release /p:Platform="Any CPU" /m
+
+      # 上传两个项目的输出目录，方便下载产物
+      - name: Upload Truck build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: TS-SE-Tool-Truck
+          path: "TS SE Tool/bin/Release/"
+          if-no-files-found: error
+
+      - name: Upload Bus/Car build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: TS-SE-Tool-BusCar
+          path: "TS SE Tool bus car/bin/Release/"
+          if-no-files-found: error
